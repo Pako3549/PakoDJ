@@ -35,6 +35,11 @@ Discord (gateway/voice) │  bot/main.py (discord.py)                    │
   tracklist calls and CD audio resolution run in the executor
   (`resolve_audio_info_async`); Discord events stay responsive while other
   servers queue tracks.
+- **YouTube clients are yt-dlp's defaults.** No `player_client` is pinned.
+  Pin one and the day YouTube changes what it serves that client every
+  extraction fails: the SABR-only experiment (yt-dlp issue #12482) strips the
+  URLs from android/ios/web/mweb formats, and no `format` string can select
+  what is not there. Defaults move with upstream fixes instead.
 - **Caches.** `search_cache` (TTL 6 h) for search results, `stream_cache`
   (TTL 10 min) for resolved stream URLs, both bounded (1024 entries). Stream
   URLs expire by nature: DB stores canonical data, playback re-resolves.

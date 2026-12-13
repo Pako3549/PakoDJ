@@ -20,9 +20,11 @@ import db as database
 # Load environmental variables
 load_dotenv()
 
-# Log JS runtime availability for yt-dlp
-deno_path = shutil.which("deno")
-print(f"Deno runtime: {deno_path if deno_path else 'NOT FOUND'}")
+# yt-dlp solves YouTube's JS challenges with Deno, which the image ships.
+# Without a runtime it falls back to JS-less clients: still usable, fewer formats.
+_deno_path = shutil.which("deno")
+YDL_JS_RUNTIMES = {'deno': {'path': _deno_path}} if _deno_path else {}
+print(f"Deno runtime: {_deno_path if _deno_path else 'NOT FOUND'}")
 
 # Extract headers from yt-dlp info entries (best-effort)
 def _extract_http_headers(info):
@@ -63,13 +65,17 @@ intents.message_content = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# Prefer Android client (no external cookie file is used anymore)
+# The YouTube player client is deliberately not pinned. A fixed client breaks
+# as soon as YouTube changes what it serves it: the SABR-only experiment
+# (yt-dlp issue #12482) leaves android, ios, web and mweb with formats that
+# carry no URL, so no `format` selector can save the extraction. yt-dlp's own
+# defaults are the clients that currently return direct audio URLs, and they
+# follow upstream fixes automatically.
 YDL_BASE_HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
     "Accept-Language": "en-US,en;q=0.9",
     "Referer": "https://www.youtube.com/",
 }
-YDL_CLIENTS = {"player_client": ["android"], "innertube_client": ["android"]}
 YDL_FORMAT = "bestaudio/best"
 bot.remove_command("help")
 
@@ -147,9 +153,8 @@ def get_audio_stream_url(url):
         ydl_opts = {
             'format': YDL_FORMAT,
             'quiet': True,
-            'extractor_args': {'youtube': YDL_CLIENTS},
             'http_headers': YDL_BASE_HEADERS,
-            'js_runtimes': {'deno': {'path': '/usr/local/bin/deno'}},
+            'js_runtimes': YDL_JS_RUNTIMES,
         }
         
         # Special handling for SoundCloud - use RAM disk to avoid SD card wear
@@ -166,7 +171,6 @@ def get_audio_stream_url(url):
                 'audioformat': 'mp3',
                 'audioquality': '128K',  # Reduced quality to save RAM/storage
                 'concurrent_fragment_downloads': 4,  # Faster HLS download on the Pi
-                'extractor_args': {'youtube': {'player_client': ['tv_embedded']}},
             })
             
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -221,9 +225,8 @@ def search_youtube(query):
             'quiet': True,
             'default_search': 'ytsearch',
             'max_downloads': 1,
-            'extractor_args': {'youtube': YDL_CLIENTS},
             'http_headers': YDL_BASE_HEADERS,
-            'js_runtimes': {'deno': {'path': '/usr/local/bin/deno'}},
+            'js_runtimes': YDL_JS_RUNTIMES,
         }
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             print(f"Searching YouTube for: '{query}'")
