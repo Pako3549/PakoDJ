@@ -27,6 +27,15 @@ load_dotenv()
 _deno_path = shutil.which("deno")
 YDL_JS_RUNTIMES = {'deno': {'path': _deno_path}} if _deno_path else {}
 print(f"yt-dlp {yt_dlp.version.__version__} | Deno runtime: {_deno_path if _deno_path else 'NOT FOUND'}")
+# davey is pinned below 0.2 (see requirements.txt) and a stray bump is silent:
+# audio only disappears for listeners who join after the bot. Logging both
+# versions turns that into something visible in the first log line.
+try:
+    import davey
+    _davey_version = davey.__version__
+except Exception:
+    _davey_version = "MISSING"
+print(f"discord.py {discord.__version__} | davey {_davey_version}")
 
 # Extract headers from yt-dlp info entries (best-effort)
 def _extract_http_headers(info):

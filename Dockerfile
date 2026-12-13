@@ -51,8 +51,9 @@ RUN echo "yt-dlp refresh: ${YTDLP_REFRESH}" && \
         "yt-dlp[default] @ git+https://github.com/yt-dlp/yt-dlp@master" && \
     python -c "import yt_dlp; print(f'yt-dlp {yt_dlp.version.__version__} installed')"
 
-# Verify davey installed correctly (catches missing ARM wheels early)
-RUN python -c "import davey; print(f'davey {davey.__version__} OK')"
+# Verify davey installed correctly (catches missing ARM wheels early); the
+# version pair is the one the runtime banner prints, kept on 0.1.x on purpose.
+RUN python -c "import davey, discord; print(f'discord.py {discord.__version__} | davey {davey.__version__} OK')"
 
 ###############################################################################
 # Stage 2 – Runtime: only what the bot needs to run

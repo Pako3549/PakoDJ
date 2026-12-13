@@ -157,6 +157,14 @@ platform must serve a future web app with concurrent readers.
   the Scheduled queue advance only wipes the queue when the bot is gone
   under both views. A semi-alive drop sets `intentional_leave` so the
   voice-loyalty rejoin does not fight it.
+- **davey stays below 0.2.** Discord voice is end-to-end encrypted (DAVE)
+  and `davey` 0.2.x never applies epoch changes to the live session: after a
+  membership change the bot keeps encrypting with the previous epoch key, so
+  listeners who joined later decrypt nothing while `can_encrypt` stays
+  `True` (discord.py issue #10557). The requirement is pinned to
+  `>=0.1.0,<0.2.0` and the startup line prints both `discord.py` and `davey`
+  versions, because the failure is otherwise invisible: ffmpeg keeps
+  producing audio and nothing is logged.
 - **Panel queue auto-start:** `POST /api/guilds/{id}/queue` while nothing
   is playing claims the fresh head and rolls it through the normal
   pipeline (`claim_next_track` → `play_queued_row`, autopilot off),
