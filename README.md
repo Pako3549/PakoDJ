@@ -370,3 +370,4 @@ PakoDJ also supports playing music directly from SoundCloud! The bot automatical
     Check if the link or query is valid. For persistent issues, check the console for detailed error messages.
 ## 📜 License
 This project is open-source and available under the GPL-3.0 License. See the [LICENSE](https://github.com/Pako3549/PakoDJ/blob/main/LICENSE) file for more details.
+
