@@ -1,6 +1,11 @@
 services:
   pakodj-dev:
-    build: .
+    build:
+      context: .
+      args:
+        # Rebuilds reuse the pip layer unless this changes: refresh yt-dlp@master
+        # with YTDLP_REFRESH=$(date +%s) docker compose build.
+        YTDLP_REFRESH: ${YTDLP_REFRESH:-manual}
     container_name: pakodj-dev
     # unless-stopped everywhere: a host (Raspberry Pi) reboot brings the
     # whole dev stack back without manual docker compose up.

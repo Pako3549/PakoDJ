@@ -14,6 +14,8 @@ import shutil
 from spotipy.oauth2 import SpotifyClientCredentials
 import ipaddress
 import socket
+import urllib.error
+import urllib.request
 from urllib.parse import urlparse
 import db as database
 
@@ -24,7 +26,7 @@ load_dotenv()
 # Without a runtime it falls back to JS-less clients: still usable, fewer formats.
 _deno_path = shutil.which("deno")
 YDL_JS_RUNTIMES = {'deno': {'path': _deno_path}} if _deno_path else {}
-print(f"Deno runtime: {_deno_path if _deno_path else 'NOT FOUND'}")
+print(f"yt-dlp {yt_dlp.version.__version__} | Deno runtime: {_deno_path if _deno_path else 'NOT FOUND'}")
 
 # Extract headers from yt-dlp info entries (best-effort)
 def _extract_http_headers(info):
@@ -77,6 +79,11 @@ YDL_BASE_HEADERS = {
     "Referer": "https://www.youtube.com/",
 }
 YDL_FORMAT = "bestaudio/best"
+# Last-resort client when YouTube refuses the URL we just resolved. The TV
+# clients hand out links protected by the `n` challenge; when that solver
+# misbehaves the URL answers 403. visionos formats carry no `n` parameter at
+# all, so they keep playing while the challenge side is broken.
+YDL_FALLBACK_CLIENTS = ["visionos"]
 bot.remove_command("help")
 
 # Per-guild runtime state. Queues and history live in PostgreSQL (see db.py)
@@ -143,6 +150,76 @@ def is_safe_http_url(url):
         return False
     return True
 
+def _ydl_opts(search=False, clients=None):
+    opts = {
+        'format': YDL_FORMAT,
+        'quiet': True,
+        'http_headers': YDL_BASE_HEADERS,
+        'js_runtimes': YDL_JS_RUNTIMES,
+    }
+    if search:
+        opts.update({'default_search': 'ytsearch', 'max_downloads': 1})
+    if clients:
+        opts['extractor_args'] = {'youtube': {'player_client': list(clients)}}
+    return opts
+
+
+def _extract_stream_info(target, search=False, clients=None):
+    with yt_dlp.YoutubeDL(_ydl_opts(search=search, clients=clients)) as ydl:
+        info = ydl.extract_info(target, download=False)
+    if info and info.get('entries'):
+        info = next((entry for entry in info['entries'] if entry), None)
+    if not info:
+        if search:
+            raise ValueError(f"No results found for '{target}'")
+        raise ValueError(f"No information retrieved from '{target}'")
+    return info
+
+
+def _stream_url_playable(url, headers=None):
+    # Only an explicit refusal (401/403) means the URL is unusable: a network
+    # hiccup must not trigger a re-resolution, ffmpeg already retries.
+    if not (url or '').startswith('http'):
+        return True
+    request_headers = {'Range': 'bytes=0-1'}
+    for key in ('User-Agent', 'Referer', 'Origin'):
+        if headers and headers.get(key):
+            request_headers[key] = headers[key]
+    try:
+        with urllib.request.urlopen(
+                urllib.request.Request(url, headers=request_headers), timeout=10) as response:
+            return 200 <= response.status < 400
+    except urllib.error.HTTPError as e:
+        return e.code not in (401, 403)
+    except Exception:
+        return True
+
+
+def _resolve_stream(target, search=False):
+    # First attempt uses yt-dlp's own clients; a second one runs only when that
+    # attempt produced nothing usable, so an upstream YouTube change costs one
+    # extra request instead of a broken command.
+    first_error = None
+    try:
+        info = _extract_stream_info(target, search=search)
+        headers = _extract_http_headers(info)
+        if _stream_url_playable(info.get('url'), headers):
+            _remember_duration(info)
+            return info['url'], info['title'], info['webpage_url'], headers
+        print(f"Resolved stream URL was rejected by YouTube (403), retrying with {YDL_FALLBACK_CLIENTS[0]}")
+    except Exception as e:
+        first_error = e
+        if 'no results found' in str(e).lower():
+            raise
+        print(f"Extraction failed ({e}), retrying with {YDL_FALLBACK_CLIENTS[0]}")
+    try:
+        info = _extract_stream_info(target, search=search, clients=YDL_FALLBACK_CLIENTS)
+    except Exception as e:
+        raise first_error or e
+    headers = _extract_http_headers(info)
+    _remember_duration(info)
+    return info['url'], info['title'], info['webpage_url'], headers
+
 # Get audio function
 def get_audio_stream_url(url):
     if not is_safe_http_url(url):
@@ -150,12 +227,7 @@ def get_audio_stream_url(url):
         return None, None, None, None
     try:
         url = re.sub(r'&.*', '', url)
-        ydl_opts = {
-            'format': YDL_FORMAT,
-            'quiet': True,
-            'http_headers': YDL_BASE_HEADERS,
-            'js_runtimes': YDL_JS_RUNTIMES,
-        }
+        ydl_opts = _ydl_opts()
         
         # Special handling for SoundCloud - use RAM disk to avoid SD card wear
         if is_soundcloud_url(url):
@@ -187,14 +259,8 @@ def get_audio_stream_url(url):
                     raise ValueError("Downloaded file not found")
         else:
             # Normal streaming for non-SoundCloud URLs
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                info = ydl.extract_info(url, download=False)
-                if info is None:
-                    raise ValueError("No information retrieved from URL")
-                _remember_duration(info)
-                headers = _extract_http_headers(info)
-                return info['url'], info['title'], info['webpage_url'], headers
-                
+            return _resolve_stream(url)
+
     except Exception as e:
         print(f"Error retrieving audio stream for '{url}': {e}")
         return None, None, None, None
@@ -220,26 +286,10 @@ def _remember_duration(info):
 # Search on youtube using a query written by the user
 def search_youtube(query):
     try:
-        ydl_opts = {
-            'format': YDL_FORMAT,
-            'quiet': True,
-            'default_search': 'ytsearch',
-            'max_downloads': 1,
-            'http_headers': YDL_BASE_HEADERS,
-            'js_runtimes': YDL_JS_RUNTIMES,
-        }
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            print(f"Searching YouTube for: '{query}'")
-            info = ydl.extract_info(query, download=False)
-            if info and 'entries' in info and info['entries']:
-                entry = info['entries'][0]
-                print(f"Found YouTube video: {entry['title']}")
-                _remember_duration(entry)
-                headers = _extract_http_headers(entry)
-                return entry['url'], entry['title'], entry['webpage_url'], headers
-            else:
-                print(f"No results found for query: '{query}'")
-                return None, None, None, None
+        print(f"Searching YouTube for: '{query}'")
+        result = _resolve_stream(query, search=True)
+        print(f"Found YouTube video: {result[1]}")
+        return result
     except Exception as e:
         error_msg = str(e).lower()
         # Check for blocking errors

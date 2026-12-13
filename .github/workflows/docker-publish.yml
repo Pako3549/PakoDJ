@@ -51,6 +51,10 @@ jobs:
         tags: |
           ${{ steps.names.outputs.bot }}:latest
           ${{ steps.names.outputs.bot }}:${{ github.sha }}
+        # Refresh yt-dlp@master on every run: the run id busts the cached
+        # pip layer (requirements.txt alone never changes).
+        build-args: |
+          YTDLP_REFRESH=${{ github.run_id }}
         cache-from: type=gha
         cache-to: type=gha,mode=max
 

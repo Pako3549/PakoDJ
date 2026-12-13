@@ -40,6 +40,17 @@ ENV PATH="/opt/venv/bin:${PATH}"
 COPY bot/requirements.txt .
 RUN pip install --no-cache-dir --prefer-binary -r requirements.txt
 
+# yt-dlp follows master and is the dependency YouTube breaks first. Docker
+# would happily reuse the layer above forever because requirements.txt never
+# changes, leaving the image on a months-old extractor. YTDLP_REFRESH must
+# change on every build that should refresh it: the workflow passes the run id,
+# a local rebuild can pass --build-arg YTDLP_REFRESH=$(date +%s).
+ARG YTDLP_REFRESH=manual
+RUN echo "yt-dlp refresh: ${YTDLP_REFRESH}" && \
+    pip install --no-cache-dir --prefer-binary --upgrade \
+        "yt-dlp[default] @ git+https://github.com/yt-dlp/yt-dlp@master" && \
+    python -c "import yt_dlp; print(f'yt-dlp {yt_dlp.version.__version__} installed')"
+
 # Verify davey installed correctly (catches missing ARM wheels early)
 RUN python -c "import davey; print(f'davey {davey.__version__} OK')"
 

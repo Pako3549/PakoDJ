@@ -91,6 +91,10 @@ If you prefer to build the image yourself:
 ```bash
 docker-compose -f deploy/compose.build.yml up -d
 ```
+> `yt-dlp` is installed from `master` at build time, but Docker caches that
+> layer. When YouTube breaks playback, force a fresh extractor with
+> `YTDLP_REFRESH=$(date +%s) docker compose -f deploy/compose.build.yml build`
+> (same for the dev stack).
 
 #### 🧪 Development
 For local development with live code reload (your `bot/` folder is mounted into the container):

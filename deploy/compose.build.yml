@@ -3,6 +3,10 @@ services:
     build:
       context: ..
       dockerfile: Dockerfile
+      args:
+        # Rebuilds reuse the pip layer unless this changes: refresh yt-dlp@master
+        # with YTDLP_REFRESH=$(date +%s) docker compose ... build.
+        YTDLP_REFRESH: ${YTDLP_REFRESH:-manual}
     container_name: pakodj
     restart: unless-stopped
     env_file:

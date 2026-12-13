@@ -39,7 +39,15 @@ Discord (gateway/voice) │  bot/main.py (discord.py)                    │
   Pin one and the day YouTube changes what it serves that client every
   extraction fails: the SABR-only experiment (yt-dlp issue #12482) strips the
   URLs from android/ios/web/mweb formats, and no `format` string can select
-  what is not there. Defaults move with upstream fixes instead.
+  what is not there. A resolver that still gets a URL can have it refused
+  (403) when the `n` challenge solver is stale, so `_resolve_stream()` probes
+  the URL and retries once with the `visionos` client, whose formats carry no
+  `n` parameter.
+- **yt-dlp is refreshed on every image build.** It tracks `master` and is the
+  dependency YouTube breaks first, yet the cached pip layer would otherwise
+  freeze it for as long as `requirements.txt` is unchanged. The Dockerfile
+  takes a `YTDLP_REFRESH` build arg (workflow: run id) that forces the
+  reinstall and prints the installed version in the build log.
 - **Caches.** `search_cache` (TTL 6 h) for search results, `stream_cache`
   (TTL 10 min) for resolved stream URLs, both bounded (1024 entries). Stream
   URLs expire by nature: DB stores canonical data, playback re-resolves.
